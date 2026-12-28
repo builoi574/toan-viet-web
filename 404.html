@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta httpEquiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, shrink-to-fit=no" />
+    <script src="/toan-viet-web/js/mode.js" ></script>
+    <title>ToánViệt</title>
+    <meta name="description" content="App học toán tiếng Việt chạy ngay trên trang: làm đề luyện thi THPT và toán quốc tế có tính giờ và lời giải, tra từ điển toán Anh – Việt, đấu toán với máy. Giao diện giấy ô ly, mực tím, bút đỏ. Bản dùng thử, kết quả lưu trong trình duyệt.">
+    <script>self.__B=location.origin+"/toan-viet-web/"</script>
+    <!-- The `react-native-web` recommended style reset: https://necolas.github.io/react-native-web/docs/setup/#root-element -->
+    <meta name="theme-color" content="#FAFBFC" />
+    
+    <style id="expo-reset">
+      html { background: #FAFBFC; }
+      html[data-mode=dark] { background: #121C2D; }
+      /* These styles make the body full-height */
+      html,
+      body {
+        height: 100%;
+      }
+      /* These styles disable body scrolling if you are using <ScrollView> */
+      body {
+        overflow: hidden;
+      }
+      /* These styles make the root element full-height */
+      #root {
+        display: flex;
+        height: 100%;
+        flex: 1;
+      }
+      /* Màn hình chờ: hai chuỗi Fourier vẽ dần logo ToánViệt trên mặt phẳng phức. App tự gỡ khi xong. */
+      #boot { --ink: #536078; --line: #E4EAF3; --big: #CFD9E8; position: fixed; inset: 0; z-index: 9; overflow: hidden; background: #FAFBFC; color: var(--ink); font: 500 15px/22px system-ui, sans-serif; text-align: center; }
+      html[data-mode=dark] #boot { --ink: #B4C3D8; --line: #1B2840; --big: #283853; background: #121C2D; }
+      #boot canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+      #boot > div { position: absolute; left: 0; right: 0; top: 70%; padding: 0 20px; }
+      #boot .ct { font: 25px/1.2 "Cambria Math", "STIX Two Text", Cambria, Georgia, "Times New Roman", serif; }
+      #boot .tong { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; min-width: 3.1em; line-height: 1; }
+      #boot .tong > span { font-size: 1.5em; line-height: 1.05; }
+      #boot .tong small { font-size: .62em; font-variant-numeric: lining-nums tabular-nums; }
+      #boot u { text-decoration: none; }
+      #boot sub, #boot sup { font-size: .66em; line-height: 0; }
+      #boot b { display: inline-block; min-width: 1.3em; font-variant-numeric: tabular-nums; }
+      #boot p { margin: 8px 0 0; }
+      #boot p + p { margin-top: 2px; opacity: 0; animation: boot-in .3s 4s forwards; }
+      #boot.xong { pointer-events: none; animation: boot-out .3s .4s forwards; }
+      @keyframes boot-in { to { opacity: 1; } }
+      @keyframes boot-out { to { opacity: 0; } }
+      @media (max-height: 480px) { #boot .ct { font-size: 18px; } #boot p { margin-top: 2px; font-size: 13px; line-height: 18px; } }
+    </style>
+  </head>
+
+  <body>
+    <!-- Use static rendering with Expo Router to support running without JavaScript. -->
+    <noscript>Trình duyệt đang tắt JavaScript. Hãy bật lên để mở ToánViệt.</noscript>
+    <!-- The root element for your Expo app. -->
+    <div id="root"></div>
+    <div id="boot" role="status" aria-label="Đang mở ToánViệt">
+      <canvas aria-hidden="true"></canvas>
+      <div aria-hidden="true">
+        <div class="ct"><i>f</i>(<i>t</i>) = <span class="tong"><small>1</small><span>∑</span><small><i>k</i> = −<u>1</u></small></span> <i>c<sub>k</sub> e<sup>ikt</sup></i></div>
+        <p>Mỗi nét là tổng của <b>2</b> vòng tròn quay</p>
+        <p>Đang tải, lần đầu mở có thể hơi lâu</p>
+      </div>
+    </div>
+    <script>
+(() => {
+  const box = document.getElementById('boot'), cv = box.querySelector('canvas'), g = cv.getContext('2d');
+  const txt = box.querySelector('div'), nums = [box.querySelector('small'), box.querySelector('u')], count = box.querySelector('b');
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const MAX = 30, TAU = Math.PI * 2;
+  // Hai nét của logo, cùng toạ độ với khung 72 × 64. Bút đi hết nét rồi quay lại, nên f(t) = f(−t) và c₋ₖ = cₖ.
+  const pens = [
+    { p: [[5, 33], [16, 28], [29, 57], [41, 7], [66, 7]], day: '#1D4FD7', night: '#9DBBFF' },
+    { p: [[44, 34], [52, 43], [67, 23]], day: '#B9470B', night: '#FFB98C' },
+  ];
+  for (const s of pens) {
+    const len = s.p.slice(1).map((b, i) => Math.hypot(b[0] - s.p[i][0], b[1] - s.p[i][1]));
+    const all = len.reduce((a, b) => a + b), M = 400;
+    s.c = Array.from({ length: MAX + 1 }, () => [0, 0]);
+    for (let j = 0; j < M; j++) {
+      const t = (j + .5) / M;
+      let d = t * all, i = 0;
+      while (d > len[i]) d -= len[i++];
+      const q = d / len[i], x = s.p[i][0] + q * (s.p[i + 1][0] - s.p[i][0]) - 36, y = s.p[i][1] + q * (s.p[i + 1][1] - s.p[i][1]) - 32;
+      s.c.forEach((c, k) => { const w = Math.cos(k * t * Math.PI) / M; c[0] += x * w; c[1] += y * w; });
+    }
+  }
+  let W, H, S, X, Y;
+  const size = () => {
+    const r = Math.min(devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight; S = Math.min(W * .8 / 72, H * .46 / 64, 7); X = Math.round(W / 2); Y = Math.round(H * .38);
+    cv.width = W * r; cv.height = H * r; g.setTransform(r, 0, 0, r, 0, 0);
+    txt.style.top = Y + 32 * S + Math.min(48, H * .06) + 'px';
+  };
+  size();
+  addEventListener('resize', size);
+
+  // Tiến độ thật: số byte các tệp của lần mở đầu đã về, trên tổng khoảng 2,48 MB.
+  const loaded = () => Math.min(1, performance.getEntriesByType('resource').reduce((a, e) => a + (/\/(js|f)\//.test(e.name) ? e.decodedBodySize || 0 : 0), 0) / 2.48e6);
+  const at = (s, n, t) => {
+    let x = s.c[0][0], y = s.c[0][1];
+    for (let k = 1; k <= n + 1 && k <= MAX; k++) { const w = 2 * Math.cos(k * t) * Math.min(1, n - k + 1); x += s.c[k][0] * w; y += s.c[k][1] * w; }
+    return [X + x * S, Y + y * S];
+  };
+  const curve = (s, n, a, b, m) => { g.beginPath(); for (let i = 0; i <= m; i++) g.lineTo(...at(s, n, a + (b - a) * i / m)); g.stroke(); };
+  const line = (a, b, c, d) => { g.beginPath(); g.moveTo(a, b); g.lineTo(c, d); g.stroke(); };
+
+  let n = 1, t = .5, wait = 0, ready = false, end = 0, last = performance.now(), shown = 0;
+  const draw = now => {
+    const dt = Math.min(50, now - last) / 1000; last = now;
+    const css = getComputedStyle(box), night = document.documentElement.dataset.mode === 'dark';
+    wait += dt;
+    if (ready && !end) { end = now; box.classList.add('xong'); setTimeout(gone, 720); }
+    if (!still) t += dt * 1.5;
+    const real = loaded(), goal = end ? MAX : 1 + (MAX - 5) * (real + (1 - real) * .45 * (1 - Math.exp(-wait / 5)));
+    n = Math.min(MAX, n + (goal - n) * (1 - Math.exp(-dt * (end ? 14 : 2.2))));
+    const out = end ? Math.min(1, (now - end) / 300) : 0;
+
+    g.clearRect(0, 0, W, H);
+    const u = 4 * S;
+    g.lineWidth = 1;
+    for (const big of [0, 1]) {
+      g.strokeStyle = css.getPropertyValue(big ? '--big' : '--line');
+      for (let i = -Math.ceil(X / u); i * u < W - X; i++) if ((i % 4 === 0) == big) { const x = Math.round(X + i * u) + .5; line(x, 0, x, H); }
+      for (let i = -Math.ceil(Y / u); i * u < H - Y; i++) if ((i % 4 === 0) == big) { const y = Math.round(Y + i * u) + .5; line(0, y, W, y); }
+    }
+    g.strokeStyle = g.fillStyle = css.color;
+    g.globalAlpha = .55 * (1 - out);
+    g.lineWidth = 1.5;
+    line(0, Y + .5, W, Y + .5); line(X + .5, 0, X + .5, Y + 38 * S);
+    g.font = 'italic 15px Georgia, "Times New Roman", serif';
+    g.textAlign = 'right'; g.fillText('Re', W - 12, Y - 9);
+    g.textAlign = 'left'; g.fillText('Im', X + 10, 22);
+
+    g.lineCap = g.lineJoin = 'round';
+    for (const s of pens) {
+      g.strokeStyle = g.fillStyle = night ? s.night : s.day;
+      g.globalAlpha = .17 + .83 * out; g.lineWidth = 8.5 * S;
+      curve(s, n, 0, Math.PI, 150);
+      if (out === 1) continue;
+      const v = 1 - out;
+      g.lineWidth = Math.max(2.5, .55 * S);
+      if (still) { g.globalAlpha = v; curve(s, n, 0, Math.PI, 150); }
+      else for (let i = 0; i < 12; i++) { g.globalAlpha = v * (i + 1) / 12; curve(s, n, t - 2.6 * (1 - i / 12), t - 2.6 * (1 - (i + 1) / 12), 14); }
+      // Chuỗi vòng tròn: k = 1, −1, 2, −2, … nối đuôi nhau, đầu cuối chính là bút.
+      let x = X + s.c[0][0] * S, y = Y + s.c[0][1] * S;
+      for (let k = 1; k <= n + 1 && k <= MAX; k++) for (const e of [1, -1]) {
+        const w = Math.min(1, n - k + 1) * S, a = s.c[k][0] * w, b = s.c[k][1] * w, co = Math.cos(k * t), si = Math.sin(k * t) * e, r = Math.hypot(a, b);
+        if (r > 1.2) { g.lineWidth = 1.25; g.globalAlpha = .5 * v; g.beginPath(); g.arc(x, y, r, 0, TAU); g.stroke(); }
+        const x2 = x + a * co - b * si, y2 = y + a * si + b * co;
+        g.lineWidth = 1.75; g.globalAlpha = .9 * v; line(x, y, x2, y2);
+        x = x2; y = y2;
+      }
+      g.globalAlpha = v; g.beginPath(); g.arc(x, y, Math.max(4.5, S), 0, TAU); g.fill();
+    }
+    g.globalAlpha = 1;
+    const N = Math.max(1, Math.floor(n + .02));
+    if (N !== shown) { shown = N; nums[0].textContent = nums[1].textContent = N; count.textContent = 2 * N; }
+    if (box.isConnected) requestAnimationFrame(draw);
+  };
+  // App gọi remove() khi đã sẵn sàng: cho hai nét khép thành logo rồi mờ đi, app bên dưới dùng được ngay.
+  const gone = () => { removeEventListener('resize', size); Element.prototype.remove.call(box); };
+  draw(last);
+  box.remove = () => { if (!ready) { ready = true; box.style.pointerEvents = 'none'; setTimeout(gone, 2000); } };
+})();
+    </script>
+  
+<script>for(const u of ["js/c15.js", "js/c14.js", "js/c24.js"]){const s=document.createElement("script");s.src=self.__B+u;s.async=false;document.body.append(s)}</script>
+</body>
+</html>
