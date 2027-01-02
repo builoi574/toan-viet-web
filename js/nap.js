@@ -1,6 +1,6 @@
 /* Kho câu hỏi LaTeX (ex_test) soạn sẵn: nạp js/kho/cau.js khi cần, hình TikZ vẽ sẵn bằng LaTeX thật nạp theo từng bài. */
 (() => {
-  const goc = self.__B || '', dang = {}, cho = {}, goi = [];
+  const goc = self.__B || '', dang = {}, cho = {}, goi = [], hoc = {};
   let de = null, cau = null, du = null;
   const file = u => dang[u] ??= new Promise((ok, loi) => {
     const s = document.createElement('script');
@@ -21,6 +21,10 @@
     gan(exams, questions) { de = exams; cau = questions; if (du) gop(); },
     cauToi(d) { du = d; d.q = d.q.map(q => ({ ...q, level: 'high', lang: 'vi', grade: Number(q.chapter.split('-')[0]), sach: 1 })); if (de) gop(); },
     async nap() { if (!du) try { await file('cau.js'); } catch { } if (du && !K.sua && K.docSua) { K.sua = {}; try { K.apSua(await K.docSua()); } catch { } } },
+    /* lộ trình tự học của một chương: js/kho/hoc-<chương>.js */
+    hocToi(c, d) { hoc[c] = d; },
+    async hoc(c) { await K.nap(); if (!du?.hoc?.includes(c)) return null; if (!hoc[c]) await file(`hoc-${c}.js`); return hoc[c]; },
+    coHoc: c => !!du?.hoc?.includes(c),
     get q() { return du ? du.q : []; },
     get bai() { return du ? du.bai : {}; },
     /* phần thầy cô sửa hay xoá trên máy này */
